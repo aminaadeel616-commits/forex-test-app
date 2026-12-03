@@ -1,124 +1,195 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Forex Signal Test</title>
-<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kestrel Pattern Scanner</title>
 <style>
-body{margin:0;padding:16px;font-family:system-ui;background:#101418;color:#eee}
-select,button{width:100%;padding:12px;margin:6px 0;border-radius:8px;border:0;font-size:16px}
-canvas{width:100%;height:180px;background:#182028;border-radius:8px}
-#signal{font-size:28px;text-align:center;margin:10px}
-small{color:#aab}
+*{box-sizing:border-box;font-family:Arial,sans-serif}
+body{margin:0;background:#05070d;color:#fff;display:flex;justify-content:center;padding:14px}
+.card{width:100%;max-width:430px;background:linear-gradient(180deg,#101722,#070b12);border:1px solid #2b3a4d;border-radius:24px;padding:20px;box-shadow:0 0 35px rgba(80,220,255,.18)}
+.top{display:flex;justify-content:space-between;align-items:center}
+.logo{font-size:25px;font-weight:800}
+.sub{color:#9fb3c8;font-size:13px;letter-spacing:2px}
+.live{border:1px solid #39e6c3;color:#39e6c3;border-radius:30px;padding:7px 13px;font-weight:700}
+.market{margin-top:20px;background:#0b1220;border:1px solid #263b55;border-radius:16px;padding:14px;display:flex;justify-content:space-between;align-items:center}
+.pair{font-weight:800;font-size:18px}
+.price{font-size:21px;font-weight:800;color:#7ddff2}
+.times{display:flex;gap:8px;margin-top:18px}
+.times button{flex:1;margin:0;padding:12px 0;font-size:16px;letter-spacing:0;background:#162234;color:#fff;border:1px solid #35506f}
+.times button.active{background:linear-gradient(90deg,#b8f7ff,#54d9e8);color:#07313a}
+.row{display:flex;justify-content:space-between;align-items:center;margin-top:22px}
+.badge{border:1px solid #7ddff2;border-radius:9px;padding:6px 10px;font-weight:700}
+.small{color:#b9c9da;font-size:14px}
+.percent{font-size:22px;font-weight:800}
+.score{font-size:82px;font-weight:800;margin-top:24px;line-height:1}
+.score span{font-size:24px;color:#b9c9da}
+.signal{font-size:34px;font-weight:800;letter-spacing:2px;margin:8px 0}
+.sell{color:#ff5d73}.buy{color:#35e6a1}.wait{color:#ffd166}
+.bar{height:7px;background:#263244;border-radius:20px;overflow:hidden}
+.fill{height:100%;width:0%;background:#35e6a1;border-radius:20px;transition:.6s}
+.details{display:flex;justify-content:space-between;align-items:end;margin-top:26px}
+.label{color:#9fb3c8;font-size:12px;letter-spacing:2px}
+.value{font-size:19px;font-weight:800;margin-top:5px}
+.indicators{display:grid;grid-template-columns:1fr 1fr 1fr;gap:9px;margin-top:22px}
+.box{background:#0b1220;border:1px solid #263b55;border-radius:14px;padding:12px;text-align:center}
+.box b{display:block;margin-top:6px;font-size:17px}
+button{width:100%;margin-top:24px;border:0;border-radius:16px;padding:18px;font-size:21px;font-weight:800;letter-spacing:3px;background:linear-gradient(90deg,#b8f7ff,#54d9e8);color:#07313a}
+button:disabled{opacity:.55}
+.note{text-align:center;color:#8fa4ba;font-size:12px;margin-top:14px}
 </style>
 </head>
 <body>
-<h3>Forex Signal Test (sirf practice)</h3>
-<small>Signals ki koi guarantee nahi. Asli paisa na lagayein.</small>
-<select id="pair"></select>
-<canvas id="chart" width="600" height="180"></canvas>
-<div id="info">Loading...</div>
-<div id="signal">-</div>
-<button id="scan">Scan karo</button>
-<button id="test">Is signal ko test karo (virtual $10)</button>
-<div id="stats"></div>
-<small>Signal 1 minute candle ke liye hai. Payout 80% farz kiya gaya hai.</small>
-<script>
-const $ = id => document.getElementById(id);
-window.Telegram?.WebApp?.ready();
-let data = [], signal = null;
-let S = { bal: 1000, win: 0, loss: 0, draw: 0, open: [] };
-try { S = JSON.parse(localStorage.getItem('fx')) || S; } catch {}
-const save = () => { try { localStorage.setItem('fx', JSON.stringify(S)); } catch {} };
+<div class="card">
+  <div class="top">
+    <div><div class="logo">Kestrel</div><div class="sub">Pattern Scanner</div></div>
+    <div class="live">● LIVE</div>
+  </div>
 
-async function get(url) {
-  const r = await fetch(url), j = await r.json();
-  if (!r.ok) throw new Error(j.error);
-  return j;
-}
-const avg = a => a.reduce((x, y) => x + y, 0) / a.length;
-function rsi(c, n = 14) {
-  let up = 0, down = 0;
-  for (let i = c.length - n; i < c.length; i++) {
-    const d = c[i] - c[i - 1];
-    d > 0 ? up += d : down -= d;
+  <div class="market">
+    <div><div class="pair">BTC / USDT</div><div class="small">Live Market Rate</div></div>
+    <div class="price" id="price">Loading...</div>
+  </div>
+
+  <div class="times" id="times">
+    <button class="active" data-time="1m">1m</button>
+    <button data-time="2m">2m</button>
+    <button data-time="3m">3m</button>
+    <button data-time="4m">4m</button>
+    <button data-time="5m">5m</button>
+  </div>
+
+  <div class="row">
+    <div><span class="badge">PREMIUM</span> <span class="small">∞ SCANS</span></div>
+    <div class="percent"><span id="confidence">--%</span> <span id="timer">00:05</span></div>
+  </div>
+
+  <div class="score"><span id="score">--</span><span>/100</span></div>
+  <div id="signal" class="signal wait">READY</div>
+  <div class="bar"><div id="fill" class="fill"></div></div>
+
+  <div class="details">
+    <div><div class="label">QUALITY</div><div id="quality" class="value">-</div></div>
+    <div style="text-align:right"><div class="label">PATTERN</div><div id="pattern" class="value">-</div></div>
+  </div>
+
+  <div class="indicators">
+    <div class="box"><span class="label">RSI</span><b id="rsi">-</b></div>
+    <div class="box"><span class="label">EMA</span><b id="ema">-</b></div>
+    <div class="box"><span class="label">MACD</span><b id="macd">-</b></div>
+  </div>
+
+  <button id="scanBtn" onclick="scan()">SCAN</button>
+  <div class="note">Signal testing ke liye hai, trade se pehle khud bhi confirm karo.</div>
+</div>
+
+<script>
+let selectedTime="1m";
+
+document.querySelectorAll("#times button").forEach(btn=>{
+  btn.onclick=()=>{
+    document.querySelectorAll("#times button").forEach(b=>b.classList.remove("active"));
+    btn.classList.add("active");
+    selectedTime=btn.dataset.time;
+  };
+});
+
+async function loadPrice(){
+  try{
+    const r=await fetch("https://api.binance.com/api/v3/ticker/price?symbol=BTCUSDT");
+    const d=await r.json();
+    document.getElementById("price").textContent="$"+Number(d.price).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
+  }catch(e){
+    document.getElementById("price").textContent="Offline";
   }
-  return up + down ? 100 * up / (up + down) : 50;
 }
-function draw() {
-  const x = $('chart').getContext('2d'), c = data.map(d => d.c);
-  const lo = Math.min(...c), range = Math.max(...c) - lo || 1;
-  x.clearRect(0, 0, 600, 180);
-  x.strokeStyle = '#4cc3ff';
-  x.beginPath();
-  c.forEach((v, i) => x.lineTo(i * 600 / (c.length - 1), 170 - (v - lo) / range * 160));
-  x.stroke();
+loadPrice();
+setInterval(loadPrice,2000);
+
+function ema(values,period){
+  const k=2/(period+1);
+  let result=values[0];
+  for(let i=1;i<values.length;i++) result=values[i]*k+result*(1-k);
+  return result;
 }
-function render() {
-  const n = S.win + S.loss;
-  $('stats').textContent = `Balance $${S.bal.toFixed(2)} | Jeet ${S.win} | Haar ${S.loss} | Barabar ${S.draw} | Win rate ${n ? (100 * S.win / n).toFixed(1) : 0}% | Open ${S.open.length}`;
-}
-async function settle() {
-  for (const t of [...S.open]) {
-    if (Date.now() < t.end + 60000) continue;
-    const d = await get('/api/candles?pair=' + encodeURIComponent(t.pair));
-    const exit = d.find(k => k.t >= t.end - 60000 && k.t < t.end);
-    if (!exit) {
-      if (d.length && d[0].t > t.end) { S.open.splice(S.open.indexOf(t), 1); S.bal += 10; }
-      continue;
-    }
-    const diff = (exit.c - t.price) * (t.side === 'BUY' ? 1 : -1);
-    if (diff > 0) { S.win++; S.bal += 18; }
-    else if (diff < 0) S.loss++;
-    else { S.draw++; S.bal += 10; }
-    S.open.splice(S.open.indexOf(t), 1);
+
+function calculateRSI(closes,period=14){
+  let gains=0,losses=0;
+  for(let i=closes.length-period;i<closes.length;i++){
+    const diff=closes[i]-closes[i-1];
+    if(diff>0) gains+=diff; else losses-=diff;
   }
-  save(); render();
+  if(losses===0) return 100;
+  const rs=gains/losses;
+  return 100-(100/(1+rs));
 }
-async function load() {
-  const pair = $('pair').value;
-  signal = null; $('test').disabled = true;
-  $('scan').disabled = true;
-  $('scan').textContent = 'Scanning...';
-  try {
-    const d = await get('/api/candles?pair=' + encodeURIComponent(pair));
-    if (pair !== $('pair').value) return;
-    data = d; draw();
-    const last = d[d.length - 1];
-    const closed = d.filter(k => k.t + 60000 <= Date.now()).map(k => k.c);
-    const fast = avg(closed.slice(-5)), slow = avg(closed.slice(-20)), r = rsi(closed);
-    const stale = Date.now() - last.t > 180000;
-    const side = fast > slow && r < 70 ? 'BUY' : fast < slow && r > 30 ? 'SELL' : 'WAIT';
-    $('info').textContent = `${pair} ${last.c} | RSI ${r.toFixed(1)}`;
-    $('signal').textContent = stale ? 'Market band / data purana' : '1 minute candle: ' + side;
-    if (!stale && side !== 'WAIT') {
-      signal = { pair, side, price: last.c };
-      $('test').disabled = false;
-    }
-    await settle();
-  } catch (e) {
-    $('signal').textContent = '-';
-    $('info').textContent = 'Error: ' + e.message;
+
+async function scan(){
+  const btn=document.getElementById("scanBtn");
+  const signal=document.getElementById("signal");
+  const timer=document.getElementById("timer");
+
+  btn.disabled=true;
+  btn.textContent="SCANNING...";
+  signal.textContent="WAIT";
+  signal.className="signal wait";
+
+  let seconds=5;
+  timer.textContent="00:05";
+  const count=setInterval(()=>{
+    seconds--;
+    timer.textContent="00:"+String(Math.max(seconds,0)).padStart(2,"0");
+    if(seconds<=0) clearInterval(count);
+  },1000);
+
+  try{
+    const interval=selectedTime==="2m"||selectedTime==="4m"?"1m":selectedTime;
+    const response=await fetch(`https://api.binance.com/api/v3/klines?symbol=BTCUSDT&interval=${interval}&limit=120`);
+    const candles=await response.json();
+    const closes=candles.map(c=>Number(c[4]));
+    const opens=candles.map(c=>Number(c[1]));
+    const lastClose=closes[closes.length-1];
+    const lastOpen=opens[opens.length-1];
+
+    const rsi=calculateRSI(closes);
+    const ema9=ema(closes,9);
+    const ema21=ema(closes,21);
+    const macd=ema(closes,12)-ema(closes,26);
+
+    let buyPoints=0,sellPoints=0;
+    if(rsi>55) buyPoints+=25; else if(rsi<45) sellPoints+=25;
+    if(ema9>ema21) buyPoints+=35; else sellPoints+=35;
+    if(macd>0) buyPoints+=30; else sellPoints+=30;
+    if(lastClose>lastOpen) buyPoints+=10; else sellPoints+=10;
+
+    const isBuy=buyPoints>=sellPoints;
+    const score=Math.max(buyPoints,sellPoints);
+
+    setTimeout(()=>{
+      document.getElementById("score").textContent=score;
+      document.getElementById("confidence").textContent=score+"%";
+      document.getElementById("fill").style.width=score+"%";
+      document.getElementById("fill").style.background=isBuy?"#35e6a1":"#ff5d73";
+      signal.textContent=isBuy?"BUY":"SELL";
+      signal.className="signal "+(isBuy?"buy":"sell");
+      document.getElementById("quality").textContent=score>=85?"HIGH":score>=70?"MEDIUM":"LOW";
+      document.getElementById("pattern").textContent=lastClose>lastOpen?"Bullish Candle":"Bearish Candle";
+      document.getElementById("rsi").textContent=rsi.toFixed(1);
+      document.getElementById("ema").textContent=ema9>ema21?"BUY":"SELL";
+      document.getElementById("macd").textContent=macd>0?"BUY":"SELL";
+      btn.disabled=false;
+      btn.textContent="SCAN";
+    },5000);
+
+  }catch(e){
+    setTimeout(()=>{
+      signal.textContent="ERROR";
+      signal.className="signal wait";
+      btn.disabled=false;
+      btn.textContent="SCAN";
+    },5000);
   }
-  $('scan').disabled = false;
-  $('scan').textContent = 'Scan karo';
 }
-$('scan').onclick = load;
-$('test').onclick = () => {
-  if (!signal || S.bal < 10) return;
-  const end = (Math.ceil(Date.now() / 60000) + 1) * 60000;
-  S.bal -= 10;
-  S.open.push({ ...signal, end });
-  signal = null; $('test').disabled = true;
-  save(); render();
-};
-$('pair').onchange = load;
-(async () => {
-  (await get('/api/pairs')).forEach(p => $('pair').add(new Option(p)));
-  render(); load();
-  setInterval(load, 5000);
-})();
 </script>
 </body>
 </html>
