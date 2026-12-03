@@ -13,7 +13,7 @@ body{margin:0;background:#05070d;color:#fff;display:flex;justify-content:center;
 .sub{color:#9fb3c8;font-size:13px;letter-spacing:2px}
 .live{border:1px solid #39e6c3;color:#39e6c3;border-radius:30px;padding:7px 13px;font-weight:700}
 .market{margin-top:20px;background:#0b1220;border:1px solid #263b55;border-radius:16px;padding:14px;display:flex;justify-content:space-between;align-items:center}
-.pair{font-weight:800;font-size:18px;background:#0b1220;color:#fff;border:0;outline:0}
+.pair{font-weight:800;font-size:18px;background:#0b1220;color:#fff;border:0;outline:0;max-width:190px}
 .price{font-size:21px;font-weight:800;color:#7ddff2}
 .times{display:flex;gap:8px;margin-top:18px}
 .times button{flex:1;margin:0;padding:12px 0;font-size:16px;letter-spacing:0;background:#162234;color:#fff;border:1px solid #35506f}
@@ -49,18 +49,17 @@ button:disabled{opacity:.55}
   <div class="market">
     <div>
       <select class="pair" id="pair">
-        <option>EUR/USD</option>
-        <option>GBP/USD</option>
-        <option>USD/JPY</option>
-        <option>AUD/USD</option>
-        <option>USD/CHF</option>
-        <option>USD/CAD</option>
-        <option>NZD/USD</option>
-        <option>EUR/GBP</option>
-        <option>EUR/JPY</option>
-        <option>GBP/JPY</option>
-        <option>XAU/USD</option>
-        <option>BTC/USD</option>
+        <option>EUR/USD</option><option>GBP/USD</option><option>USD/JPY</option>
+        <option>AUD/USD</option><option>USD/CHF</option><option>USD/CAD</option>
+        <option>NZD/USD</option><option>EUR/GBP</option><option>EUR/JPY</option>
+        <option>EUR/CHF</option><option>EUR/AUD</option><option>EUR/CAD</option>
+        <option>GBP/JPY</option><option>GBP/CHF</option><option>GBP/AUD</option>
+        <option>GBP/CAD</option><option>AUD/JPY</option><option>AUD/CHF</option>
+        <option>AUD/CAD</option><option>AUD/NZD</option><option>CHF/JPY</option>
+        <option>CAD/JPY</option><option>CAD/CHF</option><option>NZD/JPY</option>
+        <option>NZD/CHF</option><option>NZD/CAD</option><option>XAU/USD</option>
+        <option>XAG/USD</option><option>BTC/USD</option><option>ETH/USD</option>
+        <option>LTC/USD</option><option>XRP/USD</option>
       </select>
       <div class="small">Live Market Rate</div>
     </div>
@@ -68,11 +67,11 @@ button:disabled{opacity:.55}
   </div>
 
   <div class="times" id="times">
-    <button class="active" data-time="1m">1m</button>
-    <button data-time="2m">2m</button>
-    <button data-time="3m">3m</button>
-    <button data-time="4m">4m</button>
-    <button data-time="5m">5m</button>
+    <button class="active" data-time="1">1m</button>
+    <button data-time="2">2m</button>
+    <button data-time="3">3m</button>
+    <button data-time="4">4m</button>
+    <button data-time="5">5m</button>
   </div>
 
   <div class="row">
@@ -100,27 +99,31 @@ button:disabled{opacity:.55}
 </div>
 
 <script>
-let selectedTime="1m";
+const API_KEY="APNI_KEY_YAHAN";
+let selectedTime=1;
 
 document.querySelectorAll("#times button").forEach(btn=>{
   btn.onclick=()=>{
     document.querySelectorAll("#times button").forEach(b=>b.classList.remove("active"));
     btn.classList.add("active");
-    selectedTime=btn.dataset.time;
+    selectedTime=Number(btn.dataset.time);
   };
 });
 
 async function loadPrice(){
   try{
-    const r=await fetch("https://api.binance.com/api/v3/ticker/price?symbol=BTCUSDT");
+    const pair=document.getElementById("pair").value;
+    const r=await fetch(`https://api.twelvedata.com/price?symbol=${encodeURIComponent(pair)}&apikey=${API_KEY}`);
     const d=await r.json();
-    document.getElementById("price").textContent="$"+Number(d.price).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
+    if(!d.price) throw new Error();
+    document.getElementById("price").textContent=Number(d.price).toFixed(5);
   }catch(e){
     document.getElementById("price").textContent="Offline";
   }
 }
+document.getElementById("pair").onchange=loadPrice;
 loadPrice();
-setInterval(loadPrice,2000);
+setInterval(loadPrice,10000);
 
 function ema(values,period){
   const k=2/(period+1);
@@ -136,8 +139,21 @@ function calculateRSI(closes,period=14){
     if(diff>0) gains+=diff; else losses-=diff;
   }
   if(losses===0) return 100;
-  const rs=gains/losses;
-  return 100-(100/(1+rs));
+  return 100-(100/(1+(gains/losses)));
+}
+
+function makeCandles(values,minutes){
+  const candles=[];
+  for(let i=0;i<values.length;i+=minutes){
+    const group=values.slice(i,i+minutes);
+    if(group.length===minutes){
+      candles.push({
+        open:Number(group[0].open),
+        close:Number(group[group.length-1].close)
+      });
+    }
+  }
+  return candles;
 }
 
 async function scan(){
@@ -159,11 +175,14 @@ async function scan(){
   },1000);
 
   try{
-    const interval=selectedTime==="2m"||selectedTime==="4m"?"1m":selectedTime;
-    const response=await fetch(`https://api.binance.com/api/v3/klines?symbol=BTCUSDT&interval=${interval}&limit=120`);
-    const candles=await response.json();
-    const closes=candles.map(c=>Number(c[4]));
-    const opens=candles.map(c=>Number(c[1]));
+    const pair=document.getElementById("pair").value;
+    const response=await fetch(`https://api.twelvedata.com/time_series?symbol=${encodeURIComponent(pair)}&interval=1min&outputsize=500&apikey=${API_KEY}`);
+    const data=await response.json();
+    if(!data.values) throw new Error();
+
+    const candles=makeCandles(data.values.reverse(),selectedTime);
+    const closes=candles.map(c=>c.close);
+    const opens=candles.map(c=>c.open);
     const lastClose=closes[closes.length-1];
     const lastOpen=opens[opens.length-1];
 
