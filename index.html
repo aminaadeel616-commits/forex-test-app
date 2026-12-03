@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Forex Signal Test</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+body{margin:0;padding:16px;font-family:system-ui;background:#101418;color:#eee}
+select,button{width:100%;padding:12px;margin:6px 0;border-radius:8px;border:0;font-size:16px}
+canvas{width:100%;height:180px;background:#182028;border-radius:8px}
+#signal{font-size:28px;text-align:center;margin:10px}
+small{color:#aab}
+</style>
+</head>
+<body>
+<h3>Forex Signal Test (sirf practice)</h3>
+<small>Signals ki koi guarantee nahi. Asli paisa na lagayein.</small>
+<select id="pair"></select>
+<select id="mins"><option value="1">1 minute</option><option value="2">2 minute</option><option value="3">3 minute</option><option value="5">5 minute</option></select>
+<canvas id="chart" width="600" height="180"></canvas>
+<div id="info">Loading...</div>
+<div id="signal">-</div>
+<button id="test">Is signal ko test karo (virtual $10)</button>
+<div id="stats"></div>
+<small>Payout 80% farz kiya gaya hai. Faide ke liye 55.6% se zyada jeet chahiye. Result 1-minute candle ke close se nikalta hai, is liye andaza hai.</small>
+<script>
+const $ = id => document.getElementById(id);
+window.Telegram?.WebApp?.ready();
+let data = [], signal = null;
+let S = { bal: 1000, win: 0, loss: 0, draw: 0, open: [] };
+try { S = JSON.parse(localStorage.getItem('fx')) || S; } catch {}
+const save = () => { try { localStorage.setItem('fx', JSON.stringify(S)); } catch {} };
+
+async function get(url) {
+  const r = await fetch(url), j = await r.json();
+  if (!r.ok) throw new Error(j.error);
+  return j;
+}
+const avg = a => a.reduce((x, y) => x + y, 0) / a.length;
+function rsi(c, n = 14) {
+  let up = 0, down = 0;
+  for (let i = c.length - n; i < c.length; i++) {
+    const d = c[i] - c[i - 1];
+    d > 0 ? up += d : down -= d;
+  }
+  return up + down ? 100 * up / (up + down) : 50;
+}
+function draw() {
+  const x = $('chart').getContext('2d'), c = data.map(d => d.c);
+  const lo = Math.min(...c), range = Math.max(...c) - lo || 1;
+  x.clearRect(0, 0, 600, 180);
+  x.strokeStyle = '#4cc3ff';
+  x.beginPath();
+  c.forEach((v, i) => x.lineTo(i * 600 / (c.length - 1), 170 - (v - lo) / range * 160));
+  x.stroke();
+}
+function render() {
+  const n = S.win + S.loss;
+  $('stats').textContent = `Balance $${S.bal.toFixed(2)} | Jeet ${S.win} | Haar ${S.loss} | Barabar ${S.draw} | Win rate ${n ? (100 * S.win / n).toFixed(1) : 0}% | Open ${S.open.length}`;
+}
+// Open test trades ka result
+async function settle() {
+  for (const t of [...S.open]) {
+    if (Date.now() < t.end + 60000) continue;
+    const d = await get('/api/candles?pair=' + encodeURIComponent(t.pair));
+    const exit = d.find(k => k.t >= t.end - 60000 && k.t < t.end);
+    if (!exit) {
+      if (d.length && d[0].t > t.end) { S.open.splice(S.open.indexOf(t), 1); S.bal += 10; } // data purana: cancel
+      continue;
+    }
+    const diff = (exit.c - t.price) * (t.side === 'BUY' ? 1 : -1);
+    if (diff > 0) { S.win++; S.bal += 18; }
+    else if (diff < 0) S.loss++;
+    else { S.draw++; S.bal += 10; }
+    S.open.splice(S.open.indexOf(t), 1);
+  }
+  save(); render();
+}
+async function load() {
+  const pair = $('pair').value;
+  signal = null; $('test').disabled = true;
+  try {
+    const d = await get('/api/candles?pair=' + encodeURIComponent(pair));
+    if (pair !== $('pair').value) return;
+    data = d; draw();
+    const last = d[d.length - 1];
+    const closed = d.filter(k => k.t + 60000 <= Date.now()).map(k => k.c);
+    const fast = avg(closed.slice(-5)), slow = avg(closed.slice(-20)), r = rsi(closed);
+    const stale = Date.now() - last.t > 180000;
+    const side = fast > slow && r < 70 ? 'BUY' : fast < slow && r > 30 ? 'SELL' : 'WAIT';
+    $('info').textContent = `${pair} ${last.c} | RSI ${r.toFixed(1)}`;
+    $('signal').textContent = stale ? 'Market band / data purana' : 'TEST: ' + side;
+    if (!stale && side !== 'WAIT') {
+      signal = { pair, side, price: last.c };
+      $('test').disabled = false;
+    }
+    await settle();
+  } catch (e) {
+    $('signal').textContent = '-';
+    $('info').textContent = 'Error: ' + e.message;
+  }
+}
+$('test').onclick = () => {
+  if (!signal || S.bal < 10) return;
+  // entry agle poore minute tak gin kar expiry
+  const end = (Math.ceil(Date.now() / 60000) + Number($('mins').value)) * 60000;
+  S.bal -= 10;
+  S.open.push({ ...signal, end });
+  signal = null; $('test').disabled = true;
+  save(); render();
+};
+$('pair').onchange = load;
+(async () => {
+  (await get('/api/pairs')).forEach(p => $('pair').add(new Option(p)));
+  render(); load();
+  setInterval(load, 60000); // free API limit bachane ke liye
+})();
+</script>
+</body>
+</html>
