@@ -17,13 +17,13 @@ small{color:#aab}
 <h3>Forex Signal Test (sirf practice)</h3>
 <small>Signals ki koi guarantee nahi. Asli paisa na lagayein.</small>
 <select id="pair"></select>
-<select id="mins"><option value="1">1 minute</option><option value="2">2 minute</option><option value="3">3 minute</option><option value="5">5 minute</option></select>
 <canvas id="chart" width="600" height="180"></canvas>
 <div id="info">Loading...</div>
 <div id="signal">-</div>
+<button id="scan">Scan karo</button>
 <button id="test">Is signal ko test karo (virtual $10)</button>
 <div id="stats"></div>
-<small>Payout 80% farz kiya gaya hai. Faide ke liye 55.6% se zyada jeet chahiye. Result 1-minute candle ke close se nikalta hai, is liye andaza hai.</small>
+<small>Signal 1 minute candle ke liye hai. Payout 80% farz kiya gaya hai.</small>
 <script>
 const $ = id => document.getElementById(id);
 window.Telegram?.WebApp?.ready();
@@ -59,14 +59,13 @@ function render() {
   const n = S.win + S.loss;
   $('stats').textContent = `Balance $${S.bal.toFixed(2)} | Jeet ${S.win} | Haar ${S.loss} | Barabar ${S.draw} | Win rate ${n ? (100 * S.win / n).toFixed(1) : 0}% | Open ${S.open.length}`;
 }
-// Open test trades ka result
 async function settle() {
   for (const t of [...S.open]) {
     if (Date.now() < t.end + 60000) continue;
     const d = await get('/api/candles?pair=' + encodeURIComponent(t.pair));
     const exit = d.find(k => k.t >= t.end - 60000 && k.t < t.end);
     if (!exit) {
-      if (d.length && d[0].t > t.end) { S.open.splice(S.open.indexOf(t), 1); S.bal += 10; } // data purana: cancel
+      if (d.length && d[0].t > t.end) { S.open.splice(S.open.indexOf(t), 1); S.bal += 10; }
       continue;
     }
     const diff = (exit.c - t.price) * (t.side === 'BUY' ? 1 : -1);
@@ -80,6 +79,8 @@ async function settle() {
 async function load() {
   const pair = $('pair').value;
   signal = null; $('test').disabled = true;
+  $('scan').disabled = true;
+  $('scan').textContent = 'Scanning...';
   try {
     const d = await get('/api/candles?pair=' + encodeURIComponent(pair));
     if (pair !== $('pair').value) return;
@@ -90,7 +91,7 @@ async function load() {
     const stale = Date.now() - last.t > 180000;
     const side = fast > slow && r < 70 ? 'BUY' : fast < slow && r > 30 ? 'SELL' : 'WAIT';
     $('info').textContent = `${pair} ${last.c} | RSI ${r.toFixed(1)}`;
-    $('signal').textContent = stale ? 'Market band / data purana' : 'TEST: ' + side;
+    $('signal').textContent = stale ? 'Market band / data purana' : '1 minute candle: ' + side;
     if (!stale && side !== 'WAIT') {
       signal = { pair, side, price: last.c };
       $('test').disabled = false;
@@ -100,11 +101,13 @@ async function load() {
     $('signal').textContent = '-';
     $('info').textContent = 'Error: ' + e.message;
   }
+  $('scan').disabled = false;
+  $('scan').textContent = 'Scan karo';
 }
+$('scan').onclick = load;
 $('test').onclick = () => {
   if (!signal || S.bal < 10) return;
-  // entry agle poore minute tak gin kar expiry
-  const end = (Math.ceil(Date.now() / 60000) + Number($('mins').value)) * 60000;
+  const end = (Math.ceil(Date.now() / 60000) + 1) * 60000;
   S.bal -= 10;
   S.open.push({ ...signal, end });
   signal = null; $('test').disabled = true;
@@ -114,7 +117,7 @@ $('pair').onchange = load;
 (async () => {
   (await get('/api/pairs')).forEach(p => $('pair').add(new Option(p)));
   render(); load();
-  setInterval(load, 60000); // free API limit bachane ke liye
+  setInterval(load, 5000);
 })();
 </script>
 </body>
