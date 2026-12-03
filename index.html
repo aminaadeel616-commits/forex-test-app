@@ -13,7 +13,7 @@ body{margin:0;background:#05070d;color:#fff;display:flex;justify-content:center;
 .sub{color:#9fb3c8;font-size:13px;letter-spacing:2px}
 .live{border:1px solid #39e6c3;color:#39e6c3;border-radius:30px;padding:7px 13px;font-weight:700}
 .market{margin-top:20px;background:#0b1220;border:1px solid #263b55;border-radius:16px;padding:14px;display:flex;justify-content:space-between;align-items:center}
-.pair{font-weight:800;font-size:18px}
+.pair{font-weight:800;font-size:18px;background:#0b1220;color:#fff;border:0;outline:0}
 .price{font-size:21px;font-weight:800;color:#7ddff2}
 .times{display:flex;gap:8px;margin-top:18px}
 .times button{flex:1;margin:0;padding:12px 0;font-size:16px;letter-spacing:0;background:#162234;color:#fff;border:1px solid #35506f}
@@ -47,7 +47,23 @@ button:disabled{opacity:.55}
   </div>
 
   <div class="market">
-    <div><div class="pair">BTC / USDT</div><div class="small">Live Market Rate</div></div>
+    <div>
+      <select class="pair" id="pair">
+        <option>EUR/USD</option>
+        <option>GBP/USD</option>
+        <option>USD/JPY</option>
+        <option>AUD/USD</option>
+        <option>USD/CHF</option>
+        <option>USD/CAD</option>
+        <option>NZD/USD</option>
+        <option>EUR/GBP</option>
+        <option>EUR/JPY</option>
+        <option>GBP/JPY</option>
+        <option>XAU/USD</option>
+        <option>BTC/USD</option>
+      </select>
+      <div class="small">Live Market Rate</div>
+    </div>
     <div class="price" id="price">Loading...</div>
   </div>
 
